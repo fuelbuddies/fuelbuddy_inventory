@@ -11,7 +11,8 @@ except ImportError:  # Frappe v16
 
 
 class FuelTestCase(FrappeTestCase):
-	"""Each test gets a fresh fuel item (so ERP's warehouse quantity is its own) and makes its own tanks."""
+	"""Each test gets a fresh fuel item (so ERP's warehouse quantity is its own) and makes its own tanks.
+	Tanks left enabled by earlier tests are disabled first: a count must read every enabled tank."""
 
 	@classmethod
 	def setUpClass(cls):
@@ -21,6 +22,7 @@ class FuelTestCase(FrappeTestCase):
 
 	def setUp(self):
 		frappe.set_user("Administrator")
+		fixtures.disable_every_tank()
 		self.item = fixtures.new_fuel_item()
 
 	def assertChain(self, tank):

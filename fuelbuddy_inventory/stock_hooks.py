@@ -1,6 +1,7 @@
 """doc_events on ERPNext's stock documents.
 
-validate        refuses fuel in the wrong warehouse or on a path the tank ledger cannot follow
+validate        refuses fuel in the wrong warehouse, on a path the tank ledger cannot follow, or moved
+                exactly at tracking start; a count must read every enabled tank
 before_submit   refuses a fuel document with no tank, or an unknown or disabled one
 on_submit       writes the voucher's tank row(s), in the same transaction as ERP's stock ledger
 on_cancel       marks them cancelled and recalculates the tank
@@ -19,6 +20,7 @@ from frappe.utils import cint, flt
 
 from fuelbuddy_inventory import flags, ledger
 from fuelbuddy_inventory.exceptions import (
+	AT_TRACKING_START,
 	READINGS_MISMATCH,
 	STOCK_PATH_NOT_ALLOWED,
 	TANK_MISSING,
@@ -33,6 +35,8 @@ READINGS_FIELD = "fuel_tank_readings"
 APPROVAL_FIELD = "fuel_count_needs_approval"
 # Readings and quantities are compared to the millilitre.
 LITRE_PLACES = 3
+# A count that misses tanks names at most this many of them.
+MISSING_TANKS_NAMED = 10
 
 
 def fuel_rows(doc, settings):
@@ -48,13 +52,32 @@ def check_tank(tank, where=""):
 		refuse(TANK_NOT_FOUND, f"{where}Fuel Tank {tank} is disabled.")
 
 
+def refuse_at_tracking_start(doc, settings):
+	"""Refuse AT_TRACKING_START a fuel movement dated exactly at tracking start.
+
+	The go-live opening (a count or a Fuel Tank Opening) is dated at that instant, and rows at one
+	instant are ordered by creation, in the tank ledger and in ERP's stock ledger alike. A movement
+	entered before the opening would sort before it: the opening's readings would absorb its litres
+	instead of the movement taking them out after it. Counts and openings stay allowed there."""
+	if doc.get("posting_date") and doc_posting_datetime(doc) == settings.tracking_start:
+		refuse(
+			AT_TRACKING_START,
+			f"{doc.doctype} {doc.name or ''} is dated exactly at tracking start "
+			f"({settings.tracking_start}), the instant of the go-live opening. Date the movement after it.",
+		)
+
+
 # ---- validate ---------------------------------------------------------------------------------
 def validate_stock_document(doc, method=None):
-	"""Delivery Note, Purchase Receipt: every fuel line in the fuel warehouse."""
+	"""Delivery Note, Purchase Receipt: every fuel line in the fuel warehouse, not moved exactly at
+	tracking start."""
 	settings = get_settings()
 	if not is_tracked(doc, settings):
 		return
-	for row in fuel_rows(doc, settings):
+	rows = fuel_rows(doc, settings)
+	if rows:
+		refuse_at_tracking_start(doc, settings)
+	for row in rows:
 		warehouses = [row.get("warehouse")]
 		if doc.doctype == "Purchase Receipt" and flt(row.get("rejected_qty")):
 			warehouses.append(row.get("rejected_warehouse"))
@@ -67,13 +90,15 @@ def validate_stock_document(doc, method=None):
 
 
 def validate_stock_entry(doc, method=None):
-	"""Stock Entry: no Repack and no same-warehouse transfer of fuel; fuel only in the fuel warehouse."""
+	"""Stock Entry: no Repack and no same-warehouse transfer of fuel; fuel only in the fuel warehouse;
+	not moved exactly at tracking start."""
 	settings = get_settings()
 	if not is_tracked(doc, settings):
 		return
 	rows = fuel_rows(doc, settings)
 	if not rows:
 		return
+	refuse_at_tracking_start(doc, settings)
 	if doc.get("purpose") == "Repack":
 		refuse(STOCK_PATH_NOT_ALLOWED, f"{settings.fuel_item} cannot be moved by a Repack Stock Entry.")
 	for row in rows:
@@ -143,7 +168,8 @@ def validate_stock_reconciliation(doc, method=None):
 
 
 def validate_readings(readings, expected, what):
-	"""Each reading names a tank once with litres >= 0, and they add up to `expected` litres."""
+	"""Each reading names a tank once with litres >= 0, every enabled tank is read, and they add up to
+	`expected` litres (a Stock Reconciliation of fuel, a Fuel Tank Opening)."""
 	seen = set()
 	total = 0.0
 	for reading in readings:
@@ -155,12 +181,39 @@ def validate_readings(readings, expected, what):
 		if flt(reading.get("measured_qty")) < 0:
 			refuse(READINGS_MISMATCH, f"Reading row {reading.idx}: litres cannot be below zero.")
 		total += flt(reading.get("measured_qty"))
+	require_every_tank(seen)
 	if flt(total - flt(expected), LITRE_PLACES) != 0:
 		refuse(
 			READINGS_MISMATCH,
 			f"The tank readings add up to {flt(total, LITRE_PLACES)} L but {what} is "
 			f"{flt(expected, LITRE_PLACES)} L.",
 		)
+
+
+def require_every_tank(read):
+	"""Refuse READINGS_MISMATCH unless every enabled Fuel Tank is among the tanks `read`.
+
+	A count covers the whole fuel warehouse: ERP books the counted quantity, so a tank left out would
+	keep its old balance while the count's difference is written off elsewhere. An empty tank is read
+	as 0. Disabled tanks are not asked for (and a reading on one is refused at submit)."""
+	missing = [
+		tank
+		for tank in frappe.get_all(
+			ledger.FUEL_TANK,
+			filters={"disabled": 0},
+			fields=["name", "label"],
+			order_by="label asc, name asc",
+		)
+		if tank.name not in read
+	]
+	if not missing:
+		return
+	named = ", ".join(tank.label or tank.name for tank in missing[:MISSING_TANKS_NAMED])
+	more = f" and {len(missing) - MISSING_TANKS_NAMED} more" if len(missing) > MISSING_TANKS_NAMED else ""
+	refuse(
+		READINGS_MISMATCH,
+		f"A count reads every enabled Fuel Tank, an empty one as 0. Not read ({len(missing)}): {named}{more}.",
+	)
 
 
 # ---- before_submit ----------------------------------------------------------------------------

@@ -14,7 +14,7 @@ from frappe.utils import flt
 from fuelbuddy_inventory import flags, ledger
 from fuelbuddy_inventory.exceptions import BAD_QTY, SAME_TANK, TANK_MISSING, refuse
 from fuelbuddy_inventory.settings import doc_posting_datetime, get_settings
-from fuelbuddy_inventory.stock_hooks import check_tank, reverse_voucher
+from fuelbuddy_inventory.stock_hooks import check_tank, refuse_at_tracking_start, reverse_voucher
 from fuelbuddy_inventory.tank_documents import check_period_open, fuel_company
 
 
@@ -27,6 +27,7 @@ class TankTransfer(Document):
 		qty = flt(self.qty)
 		if not math.isfinite(qty) or qty <= 0:
 			refuse(BAD_QTY, f"Qty must be more than 0 litres, got {self.qty}.")
+		refuse_at_tracking_start(self, settings)
 		check_period_open(self)
 
 	def before_submit(self):

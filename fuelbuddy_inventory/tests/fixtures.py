@@ -137,6 +137,19 @@ def make_tank(capacity=None, vehicle="TEST-TRUCK-1", label=None, vehicle_type="B
 	)
 
 
+def disable_every_tank():
+	"""Disable every enabled Fuel Tank on the test site (earlier tests leave theirs, some committed): a
+	count must read every enabled tank. The suite owns its test site, as set_settings shows.
+
+	A plain read, then an update by primary key: an UPDATE filtered on `disabled` (no index) would hold
+	next-key locks on the whole table and block other connections' new tanks (test_concurrency)."""
+	names = frappe.db.sql_list("select name from `tabFuel Tank` where disabled = 0")
+	if names:
+		frappe.db.sql(
+			"update `tabFuel Tank` set disabled = 1 where name in %(names)s", {"names": tuple(names)}
+		)
+
+
 def _split(posting):
 	date, time = posting.split(" ")
 	return date, time

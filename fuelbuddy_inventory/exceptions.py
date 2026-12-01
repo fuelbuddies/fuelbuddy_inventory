@@ -43,11 +43,15 @@ class BAD_QTY(FuelInventoryError):
 
 
 class READINGS_MISMATCH(FuelInventoryError):
-	"""Tank readings do not add up to the counted quantity."""
+	"""Tank readings do not add up to the counted quantity, or miss an enabled tank."""
 
 
 class PERIOD_CLOSED(FuelInventoryError):
 	"""The document is dated inside a closed Accounting Period."""
+
+
+class AT_TRACKING_START(FuelInventoryError):
+	"""A fuel movement is dated exactly at tracking start, the instant the go-live opening is dated."""
 
 
 def refuse(exc_class, message):

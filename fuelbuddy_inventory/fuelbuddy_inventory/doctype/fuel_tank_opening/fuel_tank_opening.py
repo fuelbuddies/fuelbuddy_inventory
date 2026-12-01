@@ -6,8 +6,8 @@
 The opening is normally a Stock Reconciliation with a reading per tank. ERPNext refuses one in which
 nothing changes ("None of the items have any change in quantity or value"), so when ops and
 finance's verified litres add up to exactly ERP's quantity, this records the readings instead: one
-anchor row per tank, and no ERP stock document. The readings must add up to ERP's quantity of the
-fuel item in the fuel warehouse at the posting time."""
+anchor row per tank, and no ERP stock document. The readings must cover every enabled tank and add
+up to ERP's quantity of the fuel item in the fuel warehouse at the posting time."""
 
 import frappe
 from frappe.model.document import Document

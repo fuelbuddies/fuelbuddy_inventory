@@ -8,7 +8,8 @@ ok true    the call was understood and answered; ``result`` carries the answer; 
 ok false   the call changed nothing; ``code`` says why, ``message`` in words:
            ERP_VALIDATION     bad input, or not permitted                               final
            LOCK_RETRY         a lock wait (8 s), a deadlock, or a racing first write    retry
-           TANK_MISSING, TANK_NOT_FOUND, SAME_TANK, BAD_QTY, PERIOD_CLOSED              final
+           TANK_MISSING, TANK_NOT_FOUND, SAME_TANK, BAD_QTY, PERIOD_CLOSED,             final
+           AT_TRACKING_START
            CANCELLED_IN_ERP, TANK_MISMATCH, QTY_MISMATCH (create_tank_transfer)        final
 retryable  true only for LOCK_RETRY.
 

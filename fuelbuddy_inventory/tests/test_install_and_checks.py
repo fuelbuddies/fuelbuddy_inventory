@@ -3,8 +3,9 @@
 from unittest.mock import patch
 
 import frappe
+from frappe.utils import today
 
-from fuelbuddy_inventory import install, integrity
+from fuelbuddy_inventory import flags, install, integrity
 from fuelbuddy_inventory.tests import fixtures as fx
 from fuelbuddy_inventory.tests.base import FuelTestCase
 
@@ -67,18 +68,33 @@ class TestDailyCheck(FuelTestCase):
 		self.assertAlmostEqual(float(result.warehouse), 100400, places=3)
 		self.assertTanksMatchWarehouse([tank])
 
-	def test_a_difference_raises_one_issue_per_day(self):
-		subject_prefix = f"{integrity.CODE}: "
-		before = frappe.db.count("Issue", {"subject": ["like", f"{subject_prefix}%"]})
-		mismatch = frappe._dict(tanks=10.0, warehouse=12.0, difference=-2.0)
-		with patch.object(integrity, "compare", return_value=mismatch):
-			integrity.daily_check()
-			integrity.daily_check()
-		self.assertEqual(frappe.db.count("Issue", {"subject": ["like", f"{subject_prefix}%"]}), before + 1)
+	def test_a_difference_raises_one_issue_per_day_and_a_match_resolves_them(self):
+		"""Subject `CODE: <day>`, the figures in the description: other figures the same day add nothing.
+		Once the two agree, every open mismatch Issue is resolved, an earlier day's too."""
+		prefix = f"{integrity.CODE}: "
+		flags.resolve_issues(prefix, "test start")
+		older = flags.raise_issue(f"{prefix}2026-06-01", "an earlier day's difference")
+		before = frappe.db.count("Issue", {"subject": ["like", f"{prefix}%"]})
+		for tanks in (10.0, 11.0):
+			mismatch = frappe._dict(tanks=tanks, warehouse=12.0, difference=tanks - 12.0)
+			with patch.object(integrity, "compare", return_value=mismatch):
+				integrity.daily_check()
+		self.assertEqual(frappe.db.count("Issue", {"subject": ["like", f"{prefix}%"]}), before + 1)
+		today_issue = frappe.get_all(
+			"Issue", filters={"subject": f"{prefix}{today()}"}, fields=["name", "status", "description"]
+		)
+		self.assertEqual([issue.status for issue in today_issue], ["Open"])
+		self.assertIn("add up to 10.0 L", today_issue[0].description)  # the first figures of the day
+		self.assertIn("holds 12.0 L", today_issue[0].description)
+
 		match = frappe._dict(tanks=12.0, warehouse=12.0, difference=0.0)
 		with patch.object(integrity, "compare", return_value=match):
 			self.assertEqual(integrity.daily_check(), match)
-		self.assertEqual(frappe.db.count("Issue", {"subject": ["like", f"{subject_prefix}%"]}), before + 1)
+		for name in (today_issue[0].name, older):
+			status, details = frappe.db.get_value("Issue", name, ["status", "resolution_details"])
+			self.assertEqual(status, "Resolved", name)
+			self.assertIn("12.0 L on both sides", details)
+		self.assertEqual(frappe.db.count("Issue", {"subject": ["like", f"{prefix}%"]}), before + 1)
 
 	def test_daily_check_is_scheduled_at_two(self):
 		self.assertIn(

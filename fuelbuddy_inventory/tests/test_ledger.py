@@ -190,6 +190,18 @@ class TestCounts(FuelTestCase):
 		self.assertTanksMatchWarehouse([a, b])
 		self.assertEqual(fx.rows(a)[0].balance_after, 60000)
 
+	def test_movement_after_tracking_start_entered_before_the_opening_follows_it(self):
+		"""The opening is posted days after go-live, back-dated to tracking start; a delivery a second
+		after go-live (one at the instant itself is refused) still comes out of the opening's litres."""
+		tank = fx.make_tank()
+		fx.delivery_note(tank, 100, "2026-06-01 00:00:01")
+		fx.stock_reconciliation({tank: 99500}, fx.TRACKING_START)  # the opening, entered later
+		self.assertEqual(
+			[(row.voucher_type, row.balance_after) for row in fx.rows(tank)],
+			[("Stock Reconciliation", 99500), ("Delivery Note", 99400)],
+		)
+		self.assertTanksMatchWarehouse([tank])
+
 
 class TestOpening(FuelTestCase):
 	def test_fuel_tank_opening_when_the_count_has_no_difference(self):

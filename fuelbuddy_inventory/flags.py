@@ -167,6 +167,23 @@ def ensure_issue_type():
 	return ISSUE_TYPE
 
 
+def resolve_issues(subject_prefix, resolution_details):
+	"""Resolve every open Issue of type Fuel Tank whose subject starts with `subject_prefix`, as
+	clear_flags does (used by the daily check). Returns their names."""
+	open_issues = frappe.get_all(
+		"Issue",
+		filters={
+			"issue_type": ISSUE_TYPE,
+			"status": ["not in", OPEN_STATUSES_EXCLUDED],
+			"subject": ["like", f"{subject_prefix}%"],
+		},
+		pluck="name",
+	)
+	for name in open_issues:
+		frappe.db.set_value("Issue", name, {"status": "Resolved", "resolution_details": resolution_details})
+	return open_issues
+
+
 def raise_issue(subject, description):
 	"""An Issue of type Fuel Tank, de-duplicated on its open subject (used by the daily check)."""
 	if frappe.get_all(

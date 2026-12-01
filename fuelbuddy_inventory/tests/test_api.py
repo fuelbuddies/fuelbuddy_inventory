@@ -19,13 +19,13 @@ class TestTankTransferApi(FuelTestCase):
 		fx.stock_entry("Material Receipt", 1000, "2026-06-02 08:00:00", tank=self.source)
 		frappe.db.commit()
 
-	def call(self, op_key, qty=100, source=None, target=None):
+	def call(self, op_key, qty=100, source=None, target=None, posting="2026-06-03 10:00:00"):
 		return api.create_tank_transfer(
 			op_key=op_key,
 			from_tank=source or self.source,
 			to_tank=target or self.target,
 			qty=qty,
-			posting_datetime="2026-06-03 10:00:00",
+			posting_datetime=posting,
 			source_request_id="req-test",
 		)
 
@@ -70,6 +70,11 @@ class TestTankTransferApi(FuelTestCase):
 		self.assertEqual(self.call(key, target=self.source)["code"], "SAME_TANK")
 		self.assertEqual(self.call(key, qty=0)["code"], "BAD_QTY")
 		self.assertEqual(self.call(key, target="no-such-tank")["code"], "TANK_NOT_FOUND")
+		at_start = self.call(key, posting=fx.TRACKING_START)
+		self.assertEqual(
+			(at_start["ok"], at_start["code"], at_start["retryable"]), (False, "AT_TRACKING_START", False)
+		)
+		self.assertTrue(at_start["message"].startswith("AT_TRACKING_START: "))
 		frappe.db.set_value("Fuel Tank", self.target, "disabled", 1)
 		frappe.db.commit()
 		answer = self.call(key)
