@@ -6,26 +6,27 @@ import frappe
 from frappe.utils import flt, get_datetime, get_time, getdate
 
 SETTINGS = "Fuel Inventory Settings"
-DEFAULT_TRACKING_START = "2026-11-30 23:59:59"
 
 
 def get_settings():
 	"""{fuel_item, fuel_warehouse, tracking_start (datetime), approval_threshold_litres}.
 
-	Until both the fuel item and the fuel warehouse are set, the app is inert: no document counts
-	as fuel, so nothing is checked and nothing is written."""
+	Until the fuel item, the fuel warehouse and tracking start are all set, the app is inert: nothing
+	is checked and nothing is written."""
 	doc = frappe.get_cached_doc(SETTINGS)
+	tracking_start = doc.get("tracking_start")
 	return frappe._dict(
 		fuel_item=doc.get("fuel_item") or None,
 		fuel_warehouse=doc.get("fuel_warehouse") or None,
-		tracking_start=get_datetime(doc.get("tracking_start") or DEFAULT_TRACKING_START),
+		# get_datetime(None) returns now, not None.
+		tracking_start=get_datetime(tracking_start) if tracking_start else None,
 		approval_threshold_litres=flt(doc.get("approval_threshold_litres")),
 	)
 
 
 def is_configured(settings=None):
 	settings = settings or get_settings()
-	return bool(settings.fuel_item and settings.fuel_warehouse)
+	return bool(settings.fuel_item and settings.fuel_warehouse and settings.tracking_start)
 
 
 def to_time(value):

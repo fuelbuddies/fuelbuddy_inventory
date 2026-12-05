@@ -7,7 +7,6 @@ new install: ``bench install-app`` marks a new app's patches as applied without 
 import frappe
 
 from fuelbuddy_inventory import custom_fields, flags
-from fuelbuddy_inventory.settings import DEFAULT_TRACKING_START, SETTINGS
 
 TLE = "Tank Ledger Entry"
 
@@ -22,8 +21,6 @@ def after_migrate():
 
 def _setup():
 	custom_fields.ensure_all()
-	if not frappe.db.get_single_value(SETTINGS, "tracking_start"):
-		frappe.db.set_single_value(SETTINGS, "tracking_start", DEFAULT_TRACKING_START)
 	flags.ensure_issue_type()
 
 

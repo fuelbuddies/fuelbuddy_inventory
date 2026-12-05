@@ -13,7 +13,7 @@ from frappe.utils import flt
 
 from fuelbuddy_inventory import flags, ledger
 from fuelbuddy_inventory.exceptions import BAD_QTY, SAME_TANK, TANK_MISSING, refuse
-from fuelbuddy_inventory.settings import doc_posting_datetime, get_settings
+from fuelbuddy_inventory.settings import doc_posting_datetime, get_settings, is_tracked
 from fuelbuddy_inventory.stock_hooks import check_tank, refuse_at_tracking_start, reverse_voucher
 from fuelbuddy_inventory.tank_documents import check_period_open, fuel_company
 
@@ -39,7 +39,7 @@ class TankTransfer(Document):
 	def on_submit(self):
 		settings = get_settings()
 		posting = doc_posting_datetime(self)
-		if posting < settings.tracking_start:
+		if not is_tracked(self, settings):
 			return
 		qty = ledger.to_decimal(self.qty)
 		changes = [
