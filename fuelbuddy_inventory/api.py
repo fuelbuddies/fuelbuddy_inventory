@@ -23,7 +23,7 @@ upsert_fuel_tank(app_tank_id, label, vehicle_registration, vehicle_type, tank_ty
                  capacity_litres | capacity + capacity_unit, active, vehicle_active, is_test, disabled)  POST
     Creates or updates the Fuel Tank named app_tank_id; never changes its identity. capacity_unit is
     LITRE or IMPERIAL_GALLON (4.546 L). The tank is saved disabled when the vehicle type is not
-    BOWSER or CONTAINER, when is_test is true, when active or vehicle_active is false, or when
+    BOWSER, CONTAINER or TPT_TANK, when is_test is true, when active or vehicle_active is false, or when
     disabled is true. Adds name, created, disabled. Safe to call at once for the same new tank: one
     call creates it, the others update it (created false).
 
@@ -84,7 +84,7 @@ LOCK_RETRIES = {DEADLOCK: 2, LOCK_WAIT: 1}
 RETRY_PAUSE_SECONDS = (0.05, 0.2)
 MAX_LENGTH = 140
 LITRES_PER_IMPERIAL_GALLON = 4.546
-VEHICLE_TYPES = ("BOWSER", "CONTAINER")
+VEHICLE_TYPES = ("BOWSER", "CONTAINER", "TPT_TANK")
 DEFAULT_LIMIT = 10000
 MAX_LIMIT = 50000
 DRAFT_DOCTYPES = ("Delivery Note", "Purchase Receipt", "Stock Entry")

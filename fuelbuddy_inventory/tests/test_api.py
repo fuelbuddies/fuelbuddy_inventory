@@ -166,7 +166,7 @@ class TestUpsertFuelTank(FuelTestCase):
 
 	def test_upsert_disables_out_of_scope_test_and_inactive_tanks(self):
 		cases = [
-			{"vehicle_type": "TPT_TANK"},
+			{"vehicle_type": "UNKNOWN_TYPE"},
 			{"vehicle_type": "BOWSER", "is_test": 1},
 			{"vehicle_type": "CONTAINER", "active": 0},
 			{"vehicle_type": "CONTAINER", "vehicle_active": "false"},
@@ -180,6 +180,10 @@ class TestUpsertFuelTank(FuelTestCase):
 			app_tank_id=str(uuid.uuid4()), label="TEST-TRUCK-11 C2", vehicle_type="container", is_test=0
 		)
 		self.assertEqual(enabled["disabled"], 0)
+		tpt = api.upsert_fuel_tank(
+			app_tank_id=str(uuid.uuid4()), label="TEST-TRUCK-11 C3", vehicle_type="TPT_TANK"
+		)
+		self.assertEqual(tpt["disabled"], 0)
 
 	def test_upsert_answers_an_update_when_it_loses_the_first_write(self):
 		"""Another call created the tank after this one read it as missing: the insert loses on the
