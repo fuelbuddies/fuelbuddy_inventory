@@ -91,6 +91,7 @@ class TestConcurrency(FuelTestCase):
 				tank_type="Fuel Tank",
 				compartment_no=1,
 				capacity_litres=1000,
+				disabled=0,
 				is_test=1,  # left behind disabled
 			)
 

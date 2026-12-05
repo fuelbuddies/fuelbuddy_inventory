@@ -21,7 +21,9 @@ for a write and re-checks by key.
 
 upsert_fuel_tank(app_tank_id, label, vehicle_registration, vehicle_type, tank_type, compartment_no,
                  capacity_litres | capacity + capacity_unit, active, vehicle_active, is_test, disabled)  POST
-    Creates or updates the Fuel Tank named app_tank_id; never changes its identity. capacity_unit is
+    Creates or updates the Fuel Tank named app_tank_id; never changes its identity. Takes the tank's full
+    state: every field of TANK_FIELDS must be sent (null where unknown, which clears it), else the call
+    is refused (ERP_VALIDATION), so a partial call never clears what it left out. capacity_unit is
     LITRE or IMPERIAL_GALLON (4.546 L). The tank is saved disabled when the vehicle type is not
     BOWSER, CONTAINER or TPT_TANK, when is_test is true, when active or vehicle_active is false, or when
     disabled is true. Adds name, created, disabled. Safe to call at once for the same new tank: one
@@ -50,6 +52,9 @@ get_tank_balances(tank_ids, as_of)  GET
     the tank's balance after its last row dated at or before as_of (a posting datetime in site
     time; default now). pending_drafts is the number of draft Delivery Notes, Purchase Receipts and
     Stock Entries naming the tank dated at or before as_of.
+
+posting_datetime, since and as_of are site time, YYYY-MM-DD HH:MM:SS; one with a time zone or offset
+("Z", "+04:00") is refused (ERP_VALIDATION).
 """
 
 import json
@@ -96,6 +101,20 @@ VOUCHER_FIELDS = {
 	"Tank Transfer": ("op_key",),
 }
 ROW_VOUCHER_KEYS = ("custom_invoiced_item_id", "custom_app_op_key", "op_key")
+# The fields upsert_fuel_tank must be sent, as erp-functions' fuelTankFields sends them; ABSENT is the
+# default of one not sent (None is a value: it clears the field).
+TANK_FIELDS = (
+	"app_tank_id",
+	"label",
+	"vehicle_registration",
+	"vehicle_type",
+	"tank_type",
+	"compartment_no",
+	"capacity_litres",
+	"disabled",
+	"is_test",
+)
+ABSENT = object()
 
 
 class Refusal(Exception):
@@ -110,21 +129,38 @@ class Refusal(Exception):
 # ---- upsert_fuel_tank ---------------------------------------------------------------------------
 @frappe.whitelist(methods=["POST"])
 def upsert_fuel_tank(
-	app_tank_id=None,
-	label=None,
-	vehicle_registration=None,
-	vehicle_type=None,
-	tank_type=None,
-	compartment_no=None,
-	capacity_litres=None,
+	app_tank_id=ABSENT,
+	label=ABSENT,
+	vehicle_registration=ABSENT,
+	vehicle_type=ABSENT,
+	tank_type=ABSENT,
+	compartment_no=ABSENT,
+	capacity_litres=ABSENT,
 	capacity=None,
 	capacity_unit=None,
 	active=None,
 	vehicle_active=None,
-	is_test=None,
-	disabled=None,
+	is_test=ABSENT,
+	disabled=ABSENT,
 ):
+	sent = {
+		"app_tank_id": app_tank_id,
+		"label": label,
+		"vehicle_registration": vehicle_registration,
+		"vehicle_type": vehicle_type,
+		"tank_type": tank_type,
+		"compartment_no": compartment_no,
+		"capacity_litres": capacity_litres,
+		"disabled": disabled,
+		"is_test": is_test,
+	}
 	try:
+		missing = [field for field in TANK_FIELDS if sent[field] is ABSENT]
+		if missing:
+			raise Refusal(
+				ERP_VALIDATION,
+				f"upsert_fuel_tank takes the tank's full state (null where unknown); missing: {', '.join(missing)}",
+			)
 		values = _tank_values(
 			app_tank_id,
 			label,
@@ -270,6 +306,7 @@ def _transfer_request(op_key, from_tank, to_tank, qty, posting_datetime, source_
 			raise Refusal(
 				ERP_VALIDATION, f"posting_datetime must be YYYY-MM-DD HH:MM:SS, got {posting_datetime!r}"
 			)
+		_site_time(posting, "posting_datetime", posting_datetime)
 	else:
 		posting = now_datetime()
 	return frappe._dict(
@@ -673,6 +710,17 @@ def _datetime(value, field):
 		parsed = None
 	if not parsed:
 		raise Refusal(ERP_VALIDATION, f"{field} must be a datetime as YYYY-MM-DD HH:MM:SS, got {value!r}")
+	return _site_time(parsed, field, value)
+
+
+def _site_time(parsed, field, value):
+	"""`parsed`, refused when it has a time zone: get_datetime keeps the offset of "...Z" or "...+04:00",
+	and its clock read as site time would be off by that offset."""
+	if parsed.tzinfo is not None:
+		raise Refusal(
+			ERP_VALIDATION,
+			f"{field} must be site time as YYYY-MM-DD HH:MM:SS, without a time zone or offset, got {value!r}",
+		)
 	return parsed
 
 

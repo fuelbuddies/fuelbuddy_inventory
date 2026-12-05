@@ -82,6 +82,19 @@ class TestTankTransferApi(FuelTestCase):
 		self.assertTrue(answer["message"].startswith("TANK_NOT_FOUND: "))
 		self.assertFalse(frappe.db.exists("Tank Transfer", {"op_key": key}))
 
+	def test_a_datetime_with_a_time_zone_is_refused(self):
+		key = f"erp-tank-transfer-{uuid.uuid4()}"
+		for posting in ("2026-06-03T10:00:00Z", "2026-06-03 10:00:00+04:00"):
+			answer = self.call(key, posting=posting)
+			self.assertEqual((answer["ok"], answer["code"]), (False, "ERP_VALIDATION"), posting)
+			self.assertIn("without a time zone", answer["message"])
+		self.assertFalse(frappe.db.exists("Tank Transfer", {"op_key": key}))
+		answer = api.get_tank_balances(tank_ids=[self.source], as_of="2026-06-15T00:00:00Z")
+		self.assertEqual((answer["ok"], answer["code"]), (False, "ERP_VALIDATION"))
+		answer = api.get_tank_ledger(tank_ids=[self.source], since="2026-06-01 00:00:00+00:00")
+		self.assertEqual((answer["ok"], answer["code"]), (False, "ERP_VALIDATION"))
+		self.assertTrue(self.call(key, posting="2026-06-03 10:00:00")["ok"])
+
 
 class TestReadApi(FuelTestCase):
 	def test_ledger_rows_carry_voucher_keys_and_follow_recalculation(self):
@@ -136,10 +149,15 @@ class TestReadApi(FuelTestCase):
 		)
 
 
+def upsert(**fields):
+	"""upsert_fuel_tank with every field of api.TANK_FIELDS sent, None where `fields` has none."""
+	return api.upsert_fuel_tank(**{**dict.fromkeys(api.TANK_FIELDS), **fields})
+
+
 class TestUpsertFuelTank(FuelTestCase):
 	def test_upsert_creates_then_updates_by_app_tank_id(self):
 		tank_id = str(uuid.uuid4())
-		first = api.upsert_fuel_tank(
+		first = upsert(
 			app_tank_id=tank_id,
 			label="TEST-TRUCK-9 C1",
 			vehicle_registration="TEST-TRUCK-9",
@@ -156,13 +174,31 @@ class TestUpsertFuelTank(FuelTestCase):
 		self.assertEqual((tank.label, tank.capacity_litres), ("TEST-TRUCK-9 C1", 4546))
 
 		second = api.upsert_fuel_tank(
-			app_tank_id=tank_id, label="TEST-TRUCK-10 C1", vehicle_type="BOWSER", capacity_litres=5000
+			app_tank_id=tank_id,
+			label="TEST-TRUCK-10 C1",
+			vehicle_registration="TEST-TRUCK-10",
+			vehicle_type="BOWSER",
+			tank_type="Fuel Tank",
+			compartment_no=1,
+			capacity_litres=5000,
+			disabled=0,
+			is_test=0,
 		)
 		self.assertEqual((second["name"], second["created"]), (tank_id, False))
 		tank.reload()
 		self.assertEqual(
 			(tank.label, tank.capacity_litres, tank.app_tank_id), ("TEST-TRUCK-10 C1", 5000, tank_id)
 		)
+
+	def test_upsert_refuses_a_call_missing_a_field(self):
+		"""A partial call would clear what it left out: it is refused and changes nothing."""
+		tank_id = str(uuid.uuid4())
+		upsert(app_tank_id=tank_id, label="TEST-TRUCK-13 C1", vehicle_type="BOWSER", capacity_litres=5000)
+		answer = api.upsert_fuel_tank(app_tank_id=tank_id, label="TEST-TRUCK-13 C2", vehicle_type="BOWSER")
+		self.assertEqual((answer["ok"], answer["code"]), (False, "ERP_VALIDATION"))
+		self.assertIn("capacity_litres", answer["message"])
+		tank = frappe.get_doc("Fuel Tank", tank_id)
+		self.assertEqual((tank.label, tank.capacity_litres), ("TEST-TRUCK-13 C1", 5000))
 
 	def test_upsert_disables_out_of_scope_test_and_inactive_tanks(self):
 		cases = [
@@ -173,16 +209,14 @@ class TestUpsertFuelTank(FuelTestCase):
 			{"vehicle_type": None},
 		]
 		for case in cases:
-			answer = api.upsert_fuel_tank(app_tank_id=str(uuid.uuid4()), label="TEST-TRUCK-11 C1", **case)
+			answer = upsert(app_tank_id=str(uuid.uuid4()), label="TEST-TRUCK-11 C1", **case)
 			self.assertTrue(answer["ok"], answer)
 			self.assertEqual(answer["disabled"], 1, case)
-		enabled = api.upsert_fuel_tank(
+		enabled = upsert(
 			app_tank_id=str(uuid.uuid4()), label="TEST-TRUCK-11 C2", vehicle_type="container", is_test=0
 		)
 		self.assertEqual(enabled["disabled"], 0)
-		tpt = api.upsert_fuel_tank(
-			app_tank_id=str(uuid.uuid4()), label="TEST-TRUCK-11 C3", vehicle_type="TPT_TANK"
-		)
+		tpt = upsert(app_tank_id=str(uuid.uuid4()), label="TEST-TRUCK-11 C3", vehicle_type="TPT_TANK")
 		self.assertEqual(tpt["disabled"], 0)
 
 	def test_upsert_answers_an_update_when_it_loses_the_first_write(self):
@@ -203,9 +237,7 @@ class TestUpsertFuelTank(FuelTestCase):
 
 		database = type(frappe.db._get_current_object())
 		with patch.object(database, "get_value", side_effect=stale_read):
-			answer = api.upsert_fuel_tank(
-				app_tank_id=tank_id, label="TEST-TRUCK-12 C1", vehicle_type="BOWSER"
-			)
+			answer = upsert(app_tank_id=tank_id, label="TEST-TRUCK-12 C1", vehicle_type="BOWSER")
 		self.assertEqual(missed, [tank_id])
 		self.assertTrue(answer["ok"], answer)
 		self.assertEqual((answer["name"], answer["created"]), (tank_id, False))
@@ -213,9 +245,9 @@ class TestUpsertFuelTank(FuelTestCase):
 		self.assertEqual(frappe.get_all("Fuel Tank", filters={"name": tank_id}, pluck="name"), [tank_id])
 
 	def test_upsert_refuses_bad_input(self):
-		answer = api.upsert_fuel_tank(app_tank_id="", label="x", vehicle_type="BOWSER")
+		answer = upsert(app_tank_id="", label="x", vehicle_type="BOWSER")
 		self.assertEqual((answer["ok"], answer["code"]), (False, "ERP_VALIDATION"))
-		answer = api.upsert_fuel_tank(
+		answer = upsert(
 			app_tank_id=str(uuid.uuid4()),
 			label="x",
 			vehicle_type="BOWSER",
