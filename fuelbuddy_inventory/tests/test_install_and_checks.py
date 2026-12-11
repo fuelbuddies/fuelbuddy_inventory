@@ -38,6 +38,28 @@ class TestInstall(FuelTestCase):
 		self.assertEqual((column.column_type, column.is_nullable), ("varchar(140)", "YES"))
 		self.assertIn(column.column_default, (None, "NULL"))
 
+	def test_receipt_gain_and_loss_types_are_created_with_their_purpose_once(self):
+		install.after_migrate()
+		install.after_migrate()
+		types = {"Receipt Gain": "Material Receipt", "Receipt Loss": "Material Issue"}
+		for name, purpose in types.items():
+			self.assertEqual(
+				frappe.db.get_value("Stock Entry Type", name, ["purpose", "is_standard"]), (purpose, 0), name
+			)
+		self.assertEqual(frappe.db.count("Stock Entry Type", {"name": ["in", list(types)]}), 2)
+
+	def test_a_receipt_type_with_another_purpose_fails_the_migrate(self):
+		install.after_migrate()
+		frappe.db.set_value("Stock Entry Type", "Receipt Gain", "purpose", "Material Issue")
+		self.addCleanup(
+			frappe.db.set_value, "Stock Entry Type", "Receipt Gain", "purpose", "Material Receipt"
+		)
+		# No custom-field DDL here: its implicit commit would keep the wrong purpose past the cleanup.
+		with patch.object(install.custom_fields, "ensure_all"):
+			self.assertRaisesRegex(
+				frappe.ValidationError, "Receipt Gain has purpose Material Issue", install.after_migrate
+			)
+
 	def test_tank_ledger_entry_cannot_be_written_through_the_document_api(self):
 		tank = fx.make_tank()
 		entry = frappe.get_doc(
