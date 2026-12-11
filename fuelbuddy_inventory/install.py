@@ -9,6 +9,8 @@ import frappe
 from fuelbuddy_inventory import custom_fields, flags
 
 TLE = "Tank Ledger Entry"
+# IDEV-3685: erp-functions posts a GRN's meter difference under these types (name -> purpose).
+STOCK_ENTRY_TYPES = {"Receipt Gain": "Material Receipt", "Receipt Loss": "Material Issue"}
 
 
 def after_install():
@@ -22,6 +24,24 @@ def after_migrate():
 def _setup():
 	custom_fields.ensure_all()
 	flags.ensure_issue_type()
+	ensure_stock_entry_types()
+
+
+def ensure_stock_entry_types():
+	for name, purpose in STOCK_ENTRY_TYPES.items():
+		current = frappe.db.get_value("Stock Entry Type", name, "purpose")
+		if current is None:
+			doc = frappe.new_doc("Stock Entry Type")
+			doc.name = name  # autoname Prompt keeps it
+			doc.purpose = purpose  # the doctype default is Material Issue, and the field is set_only_once
+			doc.insert()
+		elif current != purpose:
+			frappe.throw(
+				f"Stock Entry Type {name} has purpose {current}, not {purpose}: a GRN's meter difference would post "
+				"the wrong way. Its purpose cannot be edited in the form: delete the type, or correct its purpose "
+				"from the System Console, then migrate again.",
+				title="Stock Entry Type mismatch",
+			)
 
 
 def before_uninstall():
