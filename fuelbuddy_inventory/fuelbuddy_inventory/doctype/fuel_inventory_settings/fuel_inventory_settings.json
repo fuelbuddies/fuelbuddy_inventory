@@ -8,7 +8,8 @@
   "fuel_item",
   "fuel_warehouse",
   "tracking_start",
-  "approval_threshold_litres"
+  "approval_threshold_litres",
+  "difference_account"
  ],
  "fields": [
   {
@@ -38,12 +39,20 @@
    "fieldtype": "Float",
    "label": "Count Approval Threshold (Litres)",
    "non_negative": 1
+  },
+  {
+   "description": "Booked on the Receipt Gain and Receipt Loss Stock Entries. Empty: the account the Stock Entry already carries.",
+   "fieldname": "difference_account",
+   "fieldtype": "Link",
+   "label": "Difference Account",
+   "link_filters": "[[\"Account\",\"is_group\",\"=\",0]]",
+   "options": "Account"
   }
  ],
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-05 12:00:00.000000",
+ "modified": "2026-12-18 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Fuelbuddy Inventory",
  "name": "Fuel Inventory Settings",
