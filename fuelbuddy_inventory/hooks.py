@@ -39,6 +39,7 @@ doc_events = {
 		"on_cancel": f"{_STOCK}.reverse_voucher",
 	},
 	"Stock Entry": {
+		"before_validate": f"{_STOCK}.set_difference_account",
 		"validate": f"{_STOCK}.validate_stock_entry",
 		"before_submit": f"{_STOCK}.require_tank",
 		"on_submit": f"{_STOCK}.post_stock_document",

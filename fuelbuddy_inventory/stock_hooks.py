@@ -1,5 +1,7 @@
 """doc_events on ERPNext's stock documents.
 
+before_validate books a Receipt Gain or Receipt Loss Stock Entry to the Difference Account in Fuel
+                Inventory Settings, when one is set (whatever tracking start)
 validate        refuses fuel in the wrong warehouse, on a path the tank ledger cannot follow, or moved
                 exactly at tracking start; a count must read every enabled tank
 before_submit   refuses a fuel document with no tank, or an unknown or disabled one
@@ -65,6 +67,22 @@ def refuse_at_tracking_start(doc, settings):
 			f"{doc.doctype} {doc.name or ''} is dated exactly at tracking start "
 			f"({settings.tracking_start}), the instant of the go-live opening. Date the movement after it.",
 		)
+
+
+# ---- before_validate --------------------------------------------------------------------------
+def set_difference_account(doc, method=None):
+	"""Stock Entry: a GRN's meter difference (IDEV-3685) books every row to the Difference Account.
+
+	Before ERPNext's validate, which fills an empty account and checks it. With no account set, the
+	rows keep the account they carry."""
+	if doc.get("stock_entry_type") not in ("Receipt Gain", "Receipt Loss"):
+		return
+	account = get_settings().difference_account
+	# The setting is the fuel company's account: another company's entry keeps its own.
+	if not account or frappe.get_cached_value("Account", account, "company") != doc.get("company"):
+		return
+	for row in doc.get("items") or []:
+		row.expense_account = account
 
 
 # ---- validate ---------------------------------------------------------------------------------
