@@ -3,6 +3,8 @@ uninstall removes the Custom Field records).
 
 - ``fuel_tank`` (Link Fuel Tank, header, not editable after submit) on Delivery Note, Purchase
   Receipt and Stock Entry;
+- ``custom_purchase_receipt`` (read-only Link Purchase Receipt) on Stock Entry: the depot GRN's
+  Purchase Receipt, on the Stock Entry that books its meter difference (IDEV-3685);
 - ``fuel_tank_readings`` (Table Fuel Tank Reading) and ``fuel_count_needs_approval`` (read-only
   Check) on Stock Reconciliation.
 
@@ -69,7 +71,24 @@ def tank_field(insert_after):
 
 CUSTOM_FIELDS = {
 	"Purchase Receipt": [tank_field("set_warehouse")],
-	"Stock Entry": [tank_field("stock_entry_type")],
+	"Stock Entry": [
+		tank_field("stock_entry_type"),
+		{
+			"fieldname": "custom_purchase_receipt",
+			"fieldtype": "Link",
+			"options": "Purchase Receipt",
+			"label": "Purchase Receipt",
+			"insert_after": TANK_FIELD,
+			# No index: only Frappe's link check reads it, on a Purchase Receipt's cancel or delete.
+			"search_index": 0,
+			"read_only": 1,
+			"no_copy": 1,
+			"print_hide": 1,
+			"description": "Set by the FuelBuddy app on the Stock Entry that books a depot GRN's meter "
+			"difference (IDEV-3685).",
+			"module": MODULE,
+		},
+	],
 	"Stock Reconciliation": [
 		{
 			"fieldname": READINGS_FIELD,
