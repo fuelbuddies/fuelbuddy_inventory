@@ -9,10 +9,11 @@ SETTINGS = "Fuel Inventory Settings"
 
 
 def get_settings():
-	"""{fuel_item, fuel_warehouse, tracking_start (datetime), approval_threshold_litres}.
+	"""{fuel_item, fuel_warehouse, tracking_start (datetime), approval_threshold_litres,
+	difference_account}.
 
 	Until the fuel item, the fuel warehouse and tracking start are all set, the app is inert: nothing
-	is checked and nothing is written."""
+	is checked and nothing is written. difference_account does not depend on them."""
 	doc = frappe.get_cached_doc(SETTINGS)
 	tracking_start = doc.get("tracking_start")
 	return frappe._dict(
@@ -21,6 +22,7 @@ def get_settings():
 		# get_datetime(None) returns now, not None.
 		tracking_start=get_datetime(tracking_start) if tracking_start else None,
 		approval_threshold_litres=flt(doc.get("approval_threshold_litres")),
+		difference_account=doc.get("difference_account") or None,
 	)
 
 
